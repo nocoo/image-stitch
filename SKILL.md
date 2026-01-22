@@ -7,109 +7,91 @@ description: Stitches multiple scrolling screenshots into a single image. Suppor
 
 Stitch multiple scrolling screenshots into one seamless image.
 
-## Step 1: Confirm Parameters with User
+## Step 1: Ask Stitch Direction
 
-Before executing, collect and confirm the following parameters using the Question tool if unclear:
+Use the Question tool to ask user ONE question only:
 
-### Required Parameters
+**Question**: Select stitch direction
+**Options** (exactly 2):
+1. `Vertical (top to bottom)` - (Recommended) For vertically scrolling screenshots
+2. `Horizontal (left to right)` - For horizontally scrolling screenshots
 
-1. **Source Image Path**: Directory containing images to stitch
+Do NOT ask about other parameters. Source path should already be provided by user.
 
-2. **Sort Order**:
-   - `filename` (default): Sort by filename ascending (1.png, 2.png, 3.png...)
-   - `time`: Sort by modification time descending (newest first becomes last in sequence)
+## Step 2: Setup Environment
 
-3. **Stitch Direction**: 
-   - `vertical` (default): For up/down scrolling content
-   - `horizontal`: For left/right scrolling content
-
-### Disclaimer
-
-Always show this warning to user:
-
-```
-⚠️ For best results:
-• Ensure images have 20%+ overlap between consecutive frames
-• Keep image dimensions similar in the stitch direction
-  (e.g., similar width for vertical stitch, similar height for horizontal)
-• Avoid pure solid color regions in overlap areas
-```
-
-### Confirmation
-
-Output all parameters and ask user to confirm before executing:
-
-```
-📋 Stitch Parameters:
-• Source path: <path>
-• Images found: <N> files
-• Sort order: <filename ascending / time descending>
-• Direction: <vertical / horizontal>
-
-⚠️ Reminder: Ensure 20%+ overlap and similar dimensions for best results.
-
-Proceed? [Y/n]
-```
-
-## Step 2: Prepare Task Folders
-
-After user confirms, create task folders with timestamp:
+**CRITICAL**: Must run this BEFORE any stitching. The skill directory contains a venv that needs activation.
 
 ```bash
-# Generate timestamp (format: YYYYMMDD_HHMMSS)
+# Get skill directory (where stitch.py lives)
+SKILL_DIR="/path/to/image-stitch"  # Replace with actual skill path
+
+# Activate venv and install dependencies (idempotent)
+cd "$SKILL_DIR" && \
+python3 -m venv venv 2>/dev/null || true && \
+source venv/bin/activate && \
+pip install -q opencv-python numpy
+```
+
+## Step 3: Prepare Task Folders
+
+Create task folders with timestamp:
+
+```bash
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
-
-# Create task folders
-mkdir -p input/$TIMESTAMP
-mkdir -p output/$TIMESTAMP
+mkdir -p "$SKILL_DIR/input/$TIMESTAMP"
+mkdir -p "$SKILL_DIR/output/$TIMESTAMP"
 ```
 
-## Step 3: Copy and Rename Images
+## Step 4: Copy and Rename Images
 
-Copy images from source to `input/$TIMESTAMP/`, renaming by sequence order:
+Copy images from source to `input/$TIMESTAMP/`, renaming by sequence order.
+
+**IMPORTANT**: Use `find` command to handle paths with spaces and special characters correctly.
 
 ```bash
-# Example: if sorted files are [a.png, b.png, c.png]
-# Copy as: 01.png, 02.png, 03.png
-```
+SOURCE_PATH="/path/to/source"  # User provided path
 
-For filename sort:
-```bash
-ls -1 <source_path>/*.{png,jpg,jpeg} | sort | nl -nrz -w2 | while read num file; do
-    cp "$file" "input/$TIMESTAMP/${num}.png"
+# Find and copy images, sorted by filename, renamed to 01.png, 02.png, etc.
+find "$SOURCE_PATH" -maxdepth 1 -type f \( -iname "*.png" -o -iname "*.jpg" -o -iname "*.jpeg" \) | \
+sort | \
+nl -nrz -w2 | \
+while read num file; do
+    cp "$file" "$SKILL_DIR/input/$TIMESTAMP/${num}.png"
 done
 ```
 
-For time sort (newest last):
+Verify copied files:
 ```bash
-ls -1t <source_path>/*.{png,jpg,jpeg} | tac | nl -nrz -w2 | while read num file; do
-    cp "$file" "input/$TIMESTAMP/${num}.png"
-done
+ls -la "$SKILL_DIR/input/$TIMESTAMP/"
 ```
 
-## Step 4: Execute Stitching
+## Step 5: Execute Stitching
+
+**IMPORTANT**: Must run with venv activated.
 
 ```bash
-# Vertical stitching (default)
-python stitch.py -i input/$TIMESTAMP -o output/$TIMESTAMP/stitched.png
-
-# Horizontal stitching
-python stitch.py -i input/$TIMESTAMP -o output/$TIMESTAMP/stitched.png --horizontal
-
-# With debug info
-python stitch.py -i input/$TIMESTAMP -o output/$TIMESTAMP/stitched.png --debug
+cd "$SKILL_DIR" && source venv/bin/activate && \
+python stitch.py \
+    -i "input/$TIMESTAMP" \
+    -o "output/$TIMESTAMP/stitched.png" \
+    --debug \
+    [--horizontal]  # Add this flag if user chose horizontal
 ```
 
-## Step 5: Report Result
+## Step 6: Report Result
 
-After stitching, report to user:
+After stitching, report to user with **full absolute path**:
 
 ```
-✅ Stitching complete!
+Stitching complete!
 
-📁 Task: $TIMESTAMP
-📥 Input: input/$TIMESTAMP/ (<N> images)
-📤 Output: output/$TIMESTAMP/stitched.png (<W>x<H>)
+Task ID: $TIMESTAMP
+Input: $SKILL_DIR/input/$TIMESTAMP/ (<N> images)
+Output: $SKILL_DIR/output/$TIMESTAMP/stitched.png (<W>x<H>)
+
+Full output path:
+$SKILL_DIR/output/$TIMESTAMP/stitched.png
 ```
 
 ## Script Options
@@ -121,6 +103,20 @@ After stitching, report to user:
 | `-H, --horizontal` | Horizontal stitching mode |
 | `--no-detect` | Disable overlap detection (direct concatenation) |
 | `--debug` | Show detailed matching info |
+
+## Troubleshooting
+
+### ModuleNotFoundError: No module named 'cv2'
+**Cause**: venv not activated or dependencies not installed.
+**Fix**: Run Step 2 (Setup Environment) again.
+
+### File copy fails with "No such file or directory"
+**Cause**: Paths with spaces or special characters not quoted properly.
+**Fix**: Always use `find` with proper quoting as shown in Step 4.
+
+### No matches found: *.{png,jpg}
+**Cause**: Brace expansion `{a,b}` not supported in all shells.
+**Fix**: Use `find` with `-iname` instead of glob patterns.
 
 ## How It Works
 
@@ -138,7 +134,7 @@ After stitching, report to user:
 - opencv-python
 - numpy
 
-Install: `pip install -r requirements.txt`
+Dependencies are auto-installed in venv during Step 2.
 
 ## Limitations
 
