@@ -30,7 +30,7 @@ def find_offset_vertical(
     orb = cv2.ORB_create(nfeatures=2000)
     bf = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True)
 
-    edge_h = min(500, h1 // 3, h2 // 3)
+    edge_h = min(150, h1 // 4, h2 // 4)
     region1 = img1[h1 - edge_h : h1, :]  # img1 bottom
     region2 = img2[:edge_h, :]  # img2 top
 
@@ -87,7 +87,7 @@ def find_offset_horizontal(
     orb = cv2.ORB_create(nfeatures=2000)
     bf = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True)
 
-    edge_w = min(500, w1 // 3, w2 // 3)
+    edge_w = min(150, w1 // 4, w2 // 4)
     region1 = img1[:, w1 - edge_w : w1]  # img1 right
     region2 = img2[:, :edge_w]  # img2 left
 
